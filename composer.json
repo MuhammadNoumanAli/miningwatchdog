@@ -1,0 +1,25 @@
+{
+    "require": {
+        "phpmd/phpmd": "^2.6",
+        "friendsofphp/php-cs-fixer": "^2.14",
+        "google/cloud": "^0.201.0",
+        "google/analytics-data": "*",
+        "coinpaymentsnet/coinpayments-php": "^1.4",
+        "paypal/paypal-checkout-sdk": "1.0.1",
+        "nyholm/psr7": "1.3.2",
+        "google/apiclient": "2.12.6",
+        "php-http/curl-client": "2.2.0",
+        "league/oauth2-client": "2.4.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^8.3"
+    },
+    "config": {
+        "platform": {
+            "php": "7.4.0"
+        },
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
+}

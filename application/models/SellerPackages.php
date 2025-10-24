@@ -1,0 +1,134 @@
+<?php
+
+class SellerPackages extends MyAppModel
+{
+
+    public const DB_TBL = 'tbl_seller_packages';
+    public const DB_TBL_PREFIX = 'spackage_';
+    public const DB_TBL_LANG = 'tbl_seller_packages_lang';
+    public const DB_TBL_LANG_PREFIX = 'spackagelang_';
+    public const FREE_TYPE = 1;
+    public const PAID_TYPE = 2;
+
+    public const TYPE_FREQUENCY = 1;
+    public const TYPE_UNLIMITED = 2;
+
+    public const CLASS_ONE = '';
+    public const CLASS_TWO = 'two';
+    public const CLASS_THREE = 'three';
+    
+    public const FREE_PACKAGE = 1;    
+    public const SILVER_PACKAGE = 2;
+    public const GOLD_PACKAGE = 3;
+    public const BASIC_PAID_PACKAGE = 4;
+
+    
+    private $db;
+    
+    public function __construct($id = 0)
+    {
+        parent::__construct(static::DB_TBL, static::DB_TBL_PREFIX . 'id', $id);
+        $this->db = FatApp::getDb();
+    }
+
+    public static function getPackageClass()
+    {
+        return array(
+            '1' => SellerPackages::CLASS_ONE,
+            '2' => SellerPackages::CLASS_TWO,
+            '3' => SellerPackages::CLASS_THREE,
+            '4' => SellerPackages::CLASS_ONE,
+            '5' => SellerPackages::CLASS_TWO,
+            '6' => SellerPackages::CLASS_THREE,
+            '7' => SellerPackages::CLASS_ONE,
+            '8' => SellerPackages::CLASS_TWO,
+            '9' => SellerPackages::CLASS_THREE,
+        );
+    }
+
+    public static function getSearchObject($langId = 0)
+    {
+        $srch = new SearchBase(static::DB_TBL, 'sp');
+
+        if ($langId) {
+            $srch->joinTable(
+                    SellerPackages::DB_TBL . '_lang', 'LEFT OUTER JOIN', 'spl.spackagelang_spackage_id = sp.spackage_id AND spl.spackagelang_lang_id = ' . $langId, 'spl'
+            );
+        }
+
+        return $srch;
+    }
+
+    public static function getSellerPackages($langId = 0)
+    {
+        $srch = self::getSearchObject($langId);
+        $srch->addMultipleFields(array("sp.spackage_id", "IFNULL( spl.spackage_name, sp.spackage_identifier ) as spackage_name"));
+
+        $rs = $srch->getResultSet();
+        $records = array();
+        $records = FatApp::getDb()->fetchAllAssoc($rs);
+
+        return $records;
+    }
+
+    public static function getSellerVisiblePackages($langId = 0, $includeFreePackages = true, $currentPackageId = 0)
+    {
+        $srch = new PackagesSearch($langId);
+        $srch->joinTable(SellerPackagePlans::DB_TBL, 'INNER JOIN', 'sp.spackage_id =spp.spplan_spackage_id', 'spp');
+        $srch->addMultipleFields(
+                array(
+                    "sp.spackage_id", "IFNULL( spl.spackage_name, sp.spackage_identifier ) as spackage_name", "spackage_text", "spackage_products_allowed", "spackage_inventory_allowed", "spackage_images_per_product", "spackage_commission_rate", "spackage_type")
+        );
+        $srch->addGroupBy('sp.spackage_id');
+        $srch->addCondition('sp.spackage_active', '=', AppConstants::YES);
+        $srch->addOrder('sp.spackage_display_order');
+        if (!$includeFreePackages) {
+            $srch->addCondition('sp.spackage_type', '=', SellerPackages::PAID_TYPE);
+        }
+        /*if ($currentPackageId > 0 && (in_array($currentPackageId, static::getSellerPaidPackages()) || $currentPackageId == static::BASIC_PAID_PACKAGE)) {
+            $srch->addCondition('sp.spackage_id', '!=', static::BASIC_PAID_PACKAGE);
+        }*/
+
+        $rs = $srch->getResultSet();
+        $records = array();
+        $records = FatApp::getDb()->fetchAll($rs, 'spackage_id');
+        return $records;
+    }
+
+    public static function getPackageTypes()
+    {
+        return array(
+            '' => Labels::getLabel('LBL_Select_Plan', CommonHelper::getLangId()),
+            SellerPackages::FREE_TYPE => Labels::getLabel('LBL_Free_Plan', CommonHelper::getLangId()),
+            SellerPackages::PAID_TYPE => Labels::getLabel('LBL_Paid_Plan', CommonHelper::getLangId()),
+        );
+    }
+
+    public static function getAllowedLimit($userId, $langId, $key = '')
+    {
+        $columns = array("ossubs_products_allowed", "ossubs_inventory_allowed", "ossubs_images_allowed");
+        $currentActivePlan = OrderSubscription:: getUserCurrentActivePlanDetails($langId, $userId, $columns);
+
+        if (!empty($key)) {
+            return $currentActivePlan[$key];
+        }
+
+        return $currentActivePlan;
+    }
+
+
+    public static function getPackageMemberLabels($langId)
+    {
+        return [
+            static::FREE_PACKAGE => Labels::getLabel('LBL_Free_Member', CommonHelper::getLangId()),
+            static::SILVER_PACKAGE => Labels::getLabel('LBL_Silver_Member', CommonHelper::getLangId()),
+            static::GOLD_PACKAGE => Labels::getLabel('LBL_Gold_Member', CommonHelper::getLangId())
+        ];
+    }
+
+    public static function getSellerPaidPackages()
+    {
+        return [static::SILVER_PACKAGE, static::GOLD_PACKAGE];
+    }
+
+}

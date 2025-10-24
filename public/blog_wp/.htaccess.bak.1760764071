@@ -1,0 +1,18 @@
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# --- allow WordPress backend endpoints to run here ---
+RewriteRule ^wp-admin/ - [L]
+RewriteRule ^wp-login\.php$ - [L]
+RewriteRule ^xmlrpc\.php$ - [L]
+
+# --- redirect everything else in this physical folder to pretty /blog ---
+RewriteCond %{REQUEST_URI} !^/blog/
+RewriteRule ^.*$ https://marketplace.miningwatchdog.com/blog/ [R=301,L]
+</IfModule>
+
+# hardening
+Options -Indexes
+<Files ".htaccess">
+    Require all denied
+</Files>

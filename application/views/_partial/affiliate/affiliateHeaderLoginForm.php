@@ -1,0 +1,41 @@
+<?php defined('SYSTEM_INIT') or die('Invalid Usage'); ?>
+
+<?php
+$onSubmitFunctionName = isset($onSubmitFunctionName) ? $onSubmitFunctionName : 'defaultSetUpLogin';
+$loginFrm->setFormTagAttribute('class', 'form seller-login-f d-flex');
+$loginFrm->setValidatorJsObjectName('loginValObj');
+$loginFrm->setFormTagAttribute('action', CommonHelper::generateUrl('GuestUser', 'login'));
+$loginFrm->setFormTagAttribute('onsubmit', $onSubmitFunctionName . '(this, loginValObj); return(false);');
+$loginFrm->developerTags['colClassPrefix'] = 'col-lg-4 col-md-4 col-sm-';
+$loginFrm->developerTags['fld_default_col'] = 4;
+$loginFrm->removeField($loginFrm->getField('remember_me'));
+$loginFrm->addHtml('', 'forgotPassword', '<a class="link forgot" href="' . CommonHelper::generateUrl('GuestUser', 'forgotPasswordForm') . '">' . Labels::getLabel('LBL_Forgot_Password?', $siteLangId) . '</a>');
+$fldSubmit = $loginFrm->getField('btn_submit');
+
+echo $loginFrm->getFormTag();
+$btnFld = $loginFrm->getField('btn_submit');
+$btnFld->setFieldTagAttribute('class', '');
+?>
+<?php
+
+$usernameFld = $loginFrm->getField('username');
+$usernameFld->setFieldTagAttribute('class', 'no--focus');
+
+$passwordFld = $loginFrm->getField('password');
+$passwordFld->setFieldTagAttribute('class', 'no--focus');
+
+?>
+
+<?php echo $loginFrm->getFieldHtml('username'); ?>
+<?php echo $loginFrm->getFieldHtml('password') ?>
+<?php echo $loginFrm->getFieldHtml('btn_submit'); ?>
+<div class="field_cover"> <?php echo $loginFrm->getFieldHtml('forgotPassword'); ?> </div>
+<?php echo $loginFrm->getExternalJs();  ?>
+</form>
+
+<style>
+	a.link.forgot {
+		top: 9px;
+		left: 5px;
+	}
+</style>

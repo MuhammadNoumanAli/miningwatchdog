@@ -1,0 +1,41 @@
+<?php
+/**
+ * Force WordPress to live at /blog and keep auth cookies scoped correctly.
+ * Loads as an MU (Must Use) plugin—runs before normal plugins & themes.
+ */
+
+if ( ! defined('ABSPATH') ) { return; }
+
+add_filter('option_home', function($v){
+    return 'https://marketplace.miningwatchdog.com/blog';
+});
+add_filter('option_siteurl', function($v){
+    return 'https://marketplace.miningwatchdog.com/blog';
+});
+
+/**
+ * Re-scope cookies on every auth event just in case any plugin/theme changes it.
+ */
+add_action('send_auth_cookies', function() {
+    if ( ! defined('COOKIE_DOMAIN') ) {
+        define('COOKIE_DOMAIN', 'marketplace.miningwatchdog.com');
+    }
+    if ( ! defined('COOKIEPATH') ) {
+        define('COOKIEPATH', '/blog/');
+    }
+    if ( ! defined('SITECOOKIEPATH') ) {
+        define('SITECOOKIEPATH', '/blog/');
+    }
+    if ( ! defined('ADMIN_COOKIE_PATH') ) {
+        define('ADMIN_COOKIE_PATH', '/blog/wp-admin');
+    }
+}, 1);
+
+/**
+ * Make sure HTTPS is honored behind a proxy/CDN.
+ */
+add_action('plugins_loaded', function () {
+    if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
+        $_SERVER['HTTPS'] = 'on';
+    }
+}, 0);

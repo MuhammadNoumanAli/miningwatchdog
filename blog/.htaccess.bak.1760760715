@@ -1,0 +1,20 @@
+# Redirect physical WordPress folder to the public /blog URL
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Prevent redirect loops if already under /blog
+RewriteCond %{REQUEST_URI} !^/blog/
+
+# Redirect everything in this directory to the canonical blog URL
+RewriteRule ^.*$ https://marketplace.miningwatchdog.com/blog/ [R=301,L]
+</IfModule>
+
+# --- Optional security / safety tweaks ---
+# Disable directory browsing
+Options -Indexes
+
+# Protect .htaccess itself
+<Files ".htaccess">
+    Require all denied
+</Files>
+

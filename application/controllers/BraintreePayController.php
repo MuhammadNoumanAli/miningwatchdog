@@ -1,0 +1,207 @@
+<?php
+
+class BraintreePayController extends PaymentController
+{
+    public const ENVOIRMENT_LIVE = 'live';
+    public const ENVOIRMENT_SANDBOX = 'sandbox';
+
+    private $keyName = "Braintree";
+    private $error = false;
+    private $paymentSettings = false;
+    
+    protected function allowedCurrenciesArr()
+    {
+        return [
+            'AED', 'AMD', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM', 'BBD', 'BDT', 'BGN', 'BIF', 'BMD', 'BND', 'BOB', 'BRL', 'BSD', 'BWP', 'BYN', 'BZD', 'CAD', 'CHF', 'CLP', 'CNY', 'COP', 'CRC', 'CVE', 'CZK', 'DJF', 'DKK', 'DOP', 'DZD', 'EGP', 'ETB', 'EUR', 'FJD', 'FKP', 'GBP', 'GEL', 'GHS', 'GIP', 'GMD', 'GNF', 'GTQ', 'GYD', 'HKD', 'HNL', 'HRK', 'HTG', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'JMD', 'JPY', 'KES', 'KGS', 'KHR', 'KMF', 'KRW', 'KYD', 'KZT', 'LAK', 'LBP', 'LKR', 'LRD', 'LSL', 'LTL', 'MAD', 'MDL', 'MKD', 'MNT', 'MOP', 'MUR', 'MVR', 'MWK', 'MXN', 'MYR', 'MZN', 'NAD', 'NGN', 'NIO', 'NOK', 'NPR', 'NZD', 'PAB', 'PEN', 'PGK', 'PHP', 'PKR', 'PLN', 'PYG', 'QAR', 'RON', 'RSD', 'RUB', 'RWF', 'SAR', 'SBD', 'SCR', 'SEK', 'SGD', 'SHP', 'SLL', 'SOS', 'SRD', 'STD', 'SVC', 'SYP', 'SZL', 'THB', 'TJS', 'TOP', 'TRY', 'TTD', 'TWD', 'TZS', 'UAH', 'UGX', 'USD', 'UYU', 'UZS', 'VES', 'VND', 'VUV', 'WST', 'XAF', 'XCD', 'XOF', 'XPF', 'YER', 'ZAR', 'ZMK', 'ZWD'
+        ];
+    }
+    
+    public function charge($orderId)
+    {
+        if (empty(trim($orderId))) {
+            Message::addErrorMessage(Labels::getLabel('MSG_Invalid_Access', $this->siteLangId));
+            CommonHelper::redirectUserReferer();
+        }
+
+        $clientToken = $this->getClientToken();
+
+        if (!$clientToken) {
+            Message::addErrorMessage(Labels::getLabel('BRAINTREE_INVALID_PAYMENT_GATEWAY_SETUP_ERROR', $this->siteLangId));
+            CommonHelper::redirectUserReferer();
+        }
+
+        $orderPaymentObj = new OrderPayment($orderId, $this->siteLangId);
+        $paymentAmount = $orderPaymentObj->getOrderPaymentGatewayAmount();
+        $payableAmount = $this->formatPayableAmount($paymentAmount);
+        $orderInfo = $orderPaymentObj->getOrderPrimaryinfo();
+
+        if (!$orderInfo['id']) {
+            FatUtility::exitWithErrorCode(404);
+        }
+        $currencyCode = '';
+        if (count($orderInfo) < 1 || (count($orderInfo) > 1 && (!in_array($orderInfo["order_is_paid"], Orders::getUnpaidStatus())))) {
+            $this->error = Labels::getLabel('MSG_INVALID_ORDER_PAID_CANCELLED', $this->siteLangId);
+        } else {
+            $currencyCode = strtolower($orderInfo["order_currency_code"]);
+            $checkPayment = $this->doPayment($payableAmount, $orderInfo);
+            $frm = $this->getPaymentForm($orderId);
+            $this->set('frm', $frm);
+            if ($checkPayment) {
+                $this->set('success', true);
+            }
+        }
+
+        $this->set('paymentAmount', $paymentAmount);
+        $this->set('orderInfo', $orderInfo);
+        if ($this->error) {
+            $this->set('error', $this->error);
+        }
+
+        $cancelBtnUrl = CommonHelper::getPaymentCancelPageUrl($orderId);
+        if ($orderInfo['order_type'] == Orders::ORDER_WALLET_RECHARGE) {
+            $cancelBtnUrl = CommonHelper::getPaymentFailurePageUrl();
+        }
+
+        $this->set("currencyCode", $currencyCode);
+        $this->set('orderId', $orderId);
+        $this->set('cancelBtnUrl', $cancelBtnUrl);
+        $this->set('exculdeMainHeaderDiv', true);
+        $this->set('clientToken', $clientToken);
+        $this->_template->render(true, false);
+    }
+
+    public function checkCardType()
+    {
+        $post = FatApp::getPostedData();
+        $res = ValidateElement::ccNumber($post['cc']);
+        echo json_encode($res);
+        exit;
+    }
+
+    private function formatPayableAmount($amount = null)
+    {
+        if ($amount == null) {
+            return false;
+        }
+        $amount = number_format($amount, 2, '.', '');
+        return $amount * 100;
+    }
+
+    private function getPaymentSettings()
+    {
+        $pmObj = new PaymentSettings($this->keyName);
+        return $pmObj->getPaymentSettings();
+    }
+
+    private function getPaymentForm($orderId)
+    {
+        $frm = new Form('frmPaymentForm', array('id' => 'frmPaymentForm', 'action' => CommonHelper::generateUrl('BraintreePay', 'charge', array($orderId)), 'class' => "form form--normal"));
+        $frm->addButton('', 'btn_submit', Labels::getLabel('LBL_Pay_Now', $this->siteLangId), array("disabled" => "disabled", "id" => "submit-button"));
+        return $frm;
+    }
+
+    private function doPayment($payment_amount = null, $orderInfo = null)
+    {
+        error_reporting(E_ALL);
+        ini_set('display_errors', 1);
+        $this->paymentSettings = $this->getPaymentSettings();
+        if ($payment_amount == null || !$this->paymentSettings || $orderInfo['id'] == null) {
+            return false;
+        }
+        $checkPayment = false;
+        if (strtolower($_SERVER['REQUEST_METHOD']) == 'post') {
+            try {
+                if (!isset($_POST['paymentMethodNonce'])) {
+                    throw new Exception("The paymentMethod Nonce was not generated correctly");
+                } else {
+                    if (!$this->getClientToken()) {
+                        Message::addErrorMessage(Labels::getLabel('BRAINTREE_INVALID_PAYMENT_GATEWAY_SETUP_ERROR', $this->siteLangId));
+                        CommonHelper::redirectUserReferer();
+                    }
+                    $charge = Braintree_Transaction::sale(
+                        array(
+                                    'amount' => $_POST['amount'],
+                                    'paymentMethodNonce' => $_POST['paymentMethodNonce'],
+                                    'options' => [
+                                        'submitForSettlement' => true
+                                    ]
+                                )
+                    );
+
+                    $charge = (array)$charge;
+                    $message = Labels::getLabel("MSG_PAYMENT_FAILED", $this->siteLangId);
+                    if (!empty($charge) && 0 < count($charge)) {
+                        $orderPaymentObj = new OrderPayment($orderInfo['id']);
+                        if (isset($charge['success']) && 0 < $charge['success'] || (isset($charge['transaction']) && !is_null($charge['transaction']))) {
+                            $message = 'Id: ' . (string)$charge['transaction']->id . "&";
+                            $message .= 'Object: ' . (string)$charge['transaction'] . "&";
+                            $message .= 'Amount: ' . (string)$charge['transaction']->amount . "&";
+
+                            $message .= 'Status: ' . (string)$charge['transaction']->status . "&";
+                            /* Recording Payment in DB */
+
+                            $orderPaymentObj->addOrderPayment($this->paymentSettings["pmethod_name"], $charge['transaction']->id, ($payment_amount / 100), Labels::getLabel("MSG_Received_Payment", $this->siteLangId), $message);
+                            /* End Recording Payment in DB */
+                            $checkPayment = true;
+
+                            FatApp::redirectUser(CommonHelper::generateUrl('custom', 'paymentSuccess', array($orderInfo['id'])));
+                        } else {
+                            $orderPaymentObj->addOrderPaymentComments($message);
+                            FatApp::redirectUser(CommonHelper::generateUrl('custom', 'paymentFailed'));
+                        }
+                    } else {
+                        $orderPaymentObj->addOrderPaymentComments($message);
+                        FatApp::redirectUser(CommonHelper::generateUrl('custom', 'paymentFailed'));
+                    }
+                }
+            } catch (Exception $e) {
+                $this->error = $e->getMessage();
+            }
+        }
+        return $checkPayment;
+    }
+
+    private function getClientToken()
+    {
+        $this->autoloadRequiredFunctions();
+        try {
+            $this->paymentSettings = $this->getPaymentSettings();
+            if (!isset($this->paymentSettings['private_key']) || !isset($this->paymentSettings['public_key']) || !isset($this->paymentSettings['merchant_id'])) {
+                return false;
+            }
+            $envoirment = (FatApp::getConfig('CONF_TRANSACTION_MODE', FatUtility::VAR_BOOLEAN, false) == true) ? static::ENVOIRMENT_LIVE : static::ENVOIRMENT_SANDBOX;
+
+            Braintree_Configuration::environment($envoirment);
+            Braintree_Configuration::merchantId($this->paymentSettings['merchant_id']);
+            Braintree_Configuration::publicKey($this->paymentSettings['public_key']);
+            Braintree_Configuration::privateKey($this->paymentSettings['private_key']);
+
+            return Braintree_ClientToken::generate();
+        } catch (Exception $e) {
+            // return $e->getMessage();
+            return false;
+        }
+    }
+
+    public function autoloadRequiredFunctions()
+    {
+        spl_autoload_register(function ($className) {
+            if (strpos($className, 'Braintree') !== 0) {
+                return;
+            }
+        
+            $fileName = CONF_INSTALLATION_PATH . 'library' . DIRECTORY_SEPARATOR . 'braintree' . DIRECTORY_SEPARATOR;
+        
+            if ($lastNsPos = strripos($className, '\\')) {
+                $namespace = substr($className, 0, $lastNsPos);
+                $className = substr($className, $lastNsPos + 1);
+                $fileName .= str_replace('\\', DIRECTORY_SEPARATOR, $namespace) . DIRECTORY_SEPARATOR;
+            }
+        
+            $fileName .= str_replace('_', DIRECTORY_SEPARATOR, $className) . '.php';
+            if (is_file($fileName)) {
+                require_once $fileName;
+            }
+        });
+    }
+}
